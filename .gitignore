@@ -25,6 +25,7 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+.archify
 
 # PyInstaller
 #   Usually these files are written by a python script from a template
@@ -61,6 +62,9 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+
+# SQLite databases used by this app (per-user + shared)
+data/
 
 # Flask stuff:
 instance/
