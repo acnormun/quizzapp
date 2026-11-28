@@ -1,0 +1,20 @@
+# Environment / local artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime data (SQLite) — never baked into the image
+data/
+
+# VCS
+.git/
+.gitignore
+
+# Not needed in the image
+tests/
+scripts/
+.chat-history/
+CLAUDE.md
+README.md
+pytest.ini

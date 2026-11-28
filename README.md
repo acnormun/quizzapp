@@ -46,6 +46,25 @@ Smoke test:
 .venv/Scripts/python.exe scripts/smoke_test.py
 ```
 
+Unit + integration tests (pytest, uses a fresh temp database):
+
+```bash
+.venv/Scripts/python.exe -m pytest -q
+```
+
+## Docker
+
+```bash
+docker build -t quizzapp .
+docker run -p 8000:8000 quizzapp
+```
+
+To persist the SQLite data on the host, mount the data directory:
+
+```bash
+docker run -p 8000:8000 -v "$(pwd)/data:/app/data" quizzapp
+```
+
 ## Key endpoints
 
 - `POST /users`, `GET /users`
@@ -54,3 +73,9 @@ Smoke test:
 - `POST /quizzes/{id}/attempts/{attempt_id}/submit?user_id=N` — grade + return result
 - `GET /users/{id}/attempts`, `GET /users/{id}/attempts/{aid}/result`
 - `GET /users/{id}/progress`, `GET /users/{id}/performance`
+- `GET /emails/outbox` — inspect the mocked completion notifications
+
+Completion emails are dispatched asynchronously and fault-tolerantly: on submit,
+a mocked notification (name, email, quiz title, score %, performance message,
+completion timestamp) is recorded in the `emails_outbox` table with retries; an
+email failure never breaks the quiz result.

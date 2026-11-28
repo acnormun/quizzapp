@@ -10,6 +10,7 @@ from app.schemas.progress import (
     TrendPoint,
     WeakQuestion,
 )
+from app.utils import percentage
 
 
 async def get_progress(
@@ -21,7 +22,7 @@ async def get_progress(
     total_attempts = len(completed)
     total_questions = sum(a.total_questions for a in completed)
     total_correct = sum(a.score for a in completed)
-    overall = round(total_correct / total_questions * 100, 2) if total_questions else 0.0
+    overall = percentage(total_correct, total_questions)
     best = max((a.score for a in completed), default=None)
     average = round(total_correct / total_attempts, 2) if total_attempts else None
 
@@ -71,7 +72,7 @@ async def get_performance(
             completed_at=a.completed_at,
             score=a.score,
             total_questions=a.total_questions,
-            percentage=round(a.score / a.total_questions * 100, 2) if a.total_questions else 0.0,
+            percentage=percentage(a.score, a.total_questions),
         )
         for a in sorted(completed, key=lambda x: x.completed_at)
     ]
@@ -91,7 +92,7 @@ async def get_performance(
             question_text=texts.get(qid, "unknown"),
             attempts=t,
             correct=c,
-            accuracy=round(c / t * 100, 2) if t else 0.0,
+            accuracy=percentage(c, t),
         )
         for qid, (c, t) in qid_stats.items()
     ]

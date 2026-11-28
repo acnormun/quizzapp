@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>quizzapp</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --border: #e3e6ef;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --good: #16a34a;
+    --bad: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+  }
+  header h1 { font-size: 20px; margin: 0; }
+  .user-box { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .user-box label { font-size: 13px; color: var(--muted); }
+  select, input[type="text"] {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    background: #fff;
+  }
+  button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-hover); }
+  button.secondary { background: #eef2ff; color: var(--accent); }
+  button.secondary:hover { background: #e0e7ff; }
+  nav { display: flex; gap: 8px; }
+  main { max-width: 820px; margin: 32px auto; padding: 0 20px; }
+  h2 { margin-top: 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card h3 { margin: 0; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }
+  .question {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .qtext { font-weight: 600; margin: 0 0 12px; }
+  .opt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .opt:hover { background: #f3f4ff; }
+  .score { font-size: 40px; font-weight: 700; }
+  .pct { font-size: 20px; color: var(--muted); margin-bottom: 24px; }
+  .ra { border-radius: 12px; padding: 16px; margin-bottom: 14px; border: 1px solid var(--border); }
+  .ra.correct { background: #f0fdf4; border-color: #bbf7d0; }
+  .ra.wrong { background: #fef2f2; border-color: #fecaca; }
+  .ra .yours { margin: 6px 0; }
+  .ra .correct-ans { margin: 0; color: var(--good); }
+  .badge-correct { color: var(--good); font-weight: 600; }
+  .badge-wrong { color: var(--bad); font-weight: 600; }
+  .stats { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+  .stats > div {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-weight: 600;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>quizzapp</h1>
+  <nav>
+    <button onclick="showView('quizzes')">Quizzes</button>
+    <button onclick="showProgress()">My progress</button>
+  </nav>
+  <div class="user-box">
+    <label for="userSelect">User</label>
+    <select id="userSelect" onchange="onUserChange()"></select>
+    <input type="text" id="newUser" placeholder="new username" />
+    <button class="secondary" onclick="createUser()">Create</button>
+  </div>
+</header>
+
+<main>
+  <section id="view-quizzes">
+    <h2>Available quizzes</h2>
+    <div id="quizList" class="cards"></div>
+  </section>
+
+  <section id="view-quiz" class="hidden">
+    <div id="quizHeader"></div>
+    <div id="questions"></div>
+    <button onclick="submitQuiz()">Submit answers</button>
+    <button class="secondary" onclick="showView('quizzes')">Cancel</button>
+  </section>
+
+  <section id="view-result" class="hidden">
+    <div id="resultSummary"></div>
+    <div id="resultDetails"></div>
+    <button onclick="retake()">Retake</button>
+    <button class="secondary" onclick="showView('quizzes')">Back to quizzes</button>
+  </section>
+
+  <section id="view-progress" class="hidden">
+    <h2>My progress</h2>
+    <div id="progressSummary"></div>
+    <h3>Performance</h3>
+    <div id="performance"></div>
+  </section>
+</main>
+
+<script>
+  const state = { userId: null, quiz: null, attemptId: null };
+
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, opts);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || res.statusText);
+    }
+    return res.json();
+  }
+
+  function showView(view) {
+    ["quizzes", "quiz", "result", "progress"].forEach(v => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== view);
+    });
+  }
+
+  async function loadUsers() {
+    const users = await api("/users");
+    const sel = document.getElementById("userSelect");
+    sel.innerHTML = "";
+    users.forEach(u => {
+      const o = document.createElement("option");
+      o.value = u.id;
+      o.textContent = u.username;
+      sel.appendChild(o);
+    });
+    if (users.length) {
+      state.userId = users[0].id;
+      sel.value = String(state.userId);
+    }
+  }
+
+  function onUserChange() {
+    state.userId = Number(document.getElementById("userSelect").value);
+  }
+
+  async function createUser() {
+    const input = document.getElementById("newUser");
+    const name = input.value.trim();
+    if (!name) return;
+    input.value = "";
+    try {
+      const u = await api("/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: name })
+      });
+      await loadUsers();
+      document.getElementById("userSelect").value = String(u.id);
+      state.userId = u.id;
+    } catch (e) {
+      await loadUsers();
+      const match = [...document.getElementById("userSelect").options]
+        .find(o => o.textContent === name);
+      if (match) { document.getElementById("userSelect").value = match.value; state.userId = Number(match.value); }
+    }
+  }
+
+  async function loadQuizzes() {
+    const list = await api("/quizzes");
+    const el = document.getElementById("quizList");
+    el.innerHTML = "";
+    list.forEach(q => {
+      const card = document.createElement("div");
+      card.className = "card";
+      const h = document.createElement("h3");
+      h.textContent = q.title;
+      const p = document.createElement("p");
+      p.textContent = q.description || "";
+      const btn = document.createElement("button");
+      btn.textContent = "Start";
+      btn.onclick = () => startQuiz(q.id);
+      card.append(h, p, btn);
+      el.appendChild(card);
+    });
+  }
+
+  async function startQuiz(quizId) {
+    const data = await api(`/quizzes/${quizId}/attempts?user_id=${state.userId}`, { method: "POST" });
+    state.attemptId = data.attempt_id;
+    state.quiz = data.quiz;
+    renderQuiz(data.quiz);
+    showView("quiz");
+  }
+
+  function renderQuiz(quiz) {
+    document.getElementById("quizHeader").innerHTML =
+      `<h2>${escapeHtml(quiz.title)}</h2>`;
+    const qs = document.getElementById("questions");
+    qs.innerHTML = "";
+    quiz.questions.forEach((q, qi) => {
+      const block = document.createElement("div");
+      block.className = "question";
+      const opts = q.options.map(o =>
+        `<label class="opt">
+           <input type="radio" name="q${q.id}" value="${o.id}" />
+           <span>${escapeHtml(o.text)}</span>
+         </label>`
+      ).join("");
+      block.innerHTML = `<p class="qtext">${qi + 1}. ${escapeHtml(q.text)}</p>${opts}`;
+      qs.appendChild(block);
+    });
+  }
+
+  async function submitQuiz() {
+    const answers = state.quiz.questions.map(q => {
+      const sel = document.querySelector(`input[name="q${q.id}"]:checked`);
+      return { question_id: q.id, selected_option_id: sel ? Number(sel.value) : null };
+    });
+    const result = await api(
+      `/quizzes/${state.quiz.id}/attempts/${state.attemptId}/submit?user_id=${state.userId}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers }) }
+    );
+    renderResult(result);
+    showView("result");
+  }
+
+  function renderResult(r) {
+    document.getElementById("resultSummary").innerHTML = `
+      <div class="score">${r.score} / ${r.total_questions}</div>
+      <div class="pct">${r.percentage}% correct</div>`;
+    const details = document.getElementById("resultDetails");
+    details.innerHTML = "";
+    r.answers.forEach((a, i) => {
+      const d = document.createElement("div");
+      d.className = "ra " + (a.is_correct ? "correct" : "wrong");
+      d.innerHTML = `
+        <p class="qtext">${i + 1}. ${escapeHtml(a.question_text)}
+          <span class="${a.is_correct ? "badge-correct" : "badge-wrong"}">
+            ${a.is_correct ? "✓ Correct" : "✗ Incorrect"}</span>
+        </p>
+        <p class="yours">Your answer: ${escapeHtml(a.selected_text || "(no answer)")}</p>
+        ${a.is_correct ? "" : `<p class="correct-ans">Correct answer: ${escapeHtml(a.correct_text)}</p>`}`;
+      details.appendChild(d);
+    });
+  }
+
+  function retake() {
+    startQuiz(state.quiz.id);
+  }
+
+  async function showProgress() {
+    showView("progress");
+    const p = await api(`/users/${state.userId}/progress`);
+    const perf = await api(`/users/${state.userId}/performance`);
+    document.getElementById("progressSummary").innerHTML = `
+      <div class="stats">
+        <div>Attempts: ${p.total_attempts}</div>
+        <div>Accuracy: ${p.overall_accuracy}%</div>
+        <div>Best score: ${p.best_score ?? "—"}</div>
+        <div>Average score: ${p.average_score ?? "—"}</div>
+      </div>
+      <h4>Per quiz</h4>
+      ${p.per_quiz.length ? p.per_quiz.map(pq =>
+        `<div>${escapeHtml(pq.title)} — ${pq.attempts} attempt(s), best ${pq.best_score}, avg ${pq.average_score}</div>`
+      ).join("") : "<div>No attempts yet.</div>"}`;
+
+    document.getElementById("performance").innerHTML = `
+      <h4>Weakest questions</h4>
+      ${perf.weak_questions.length ? perf.weak_questions.map(w =>
+        `<div>${escapeHtml(w.question_text)} — ${w.accuracy}% correct (${w.correct}/${w.attempts})</div>`
+      ).join("") : "<div>No data yet.</div>"}`;
+  }
+
+  (async function init() {
+    await loadUsers();
+    await loadQuizzes();
+    showView("quizzes");
+  })().catch(err => {
+    document.getElementById("quizList").innerHTML =
+      `<div class="card"><p>Failed to load: ${escapeHtml(err.message)}</p></div>`;
+  });
+</script>
+</body>
+</html>

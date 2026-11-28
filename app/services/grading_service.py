@@ -9,12 +9,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.quiz import Quiz
 from app.models.user_models.answer import AttemptAnswer
 from app.models.user_models.attempt import QuizAttempt
-from app.repositories import attempt_repo, quiz_repo
+from app.repositories import attempt_repo, quiz_repo, user_repo
 from app.schemas.attempt import ResultAnswerOut, ResultOut, SubmitRequest
+from app.schemas.email import CompletionEmail
+from app.services import email_service
+from app.utils import percentage
 
 
 def _correct_option(question):
     return next(o for o in question.options if o.is_correct)
+
+
+def grade_answers(quiz: Quiz, submitted: dict[int, int | None]) -> list[dict]:
+    """Pure scoring: compare each submitted option id against the correct one.
+
+    Unanswered questions (missing or ``None``) are graded as incorrect.
+    """
+    graded: list[dict] = []
+    for q in quiz.questions:
+        sel_id = submitted.get(q.id)
+        correct = _correct_option(q)
+        is_correct = sel_id is not None and sel_id == correct.id
+        graded.append(
+            {"question_id": q.id, "selected_option_id": sel_id, "is_correct": is_correct}
+        )
+    return graded
+
+
+def compute_score(graded: list[dict]) -> int:
+    return sum(1 for g in graded if g["is_correct"])
 
 
 def _build_result(quiz: Quiz, attempt: QuizAttempt, answers: list[AttemptAnswer]) -> ResultOut:
@@ -38,15 +61,39 @@ def _build_result(quiz: Quiz, attempt: QuizAttempt, answers: list[AttemptAnswer]
         )
 
     total = attempt.total_questions or len(quiz.questions)
-    percentage = round((attempt.score or 0) / total * 100, 2) if total else 0.0
+    pct = percentage(attempt.score or 0, total)
     return ResultOut(
         attempt_id=attempt.id,
         quiz_id=attempt.quiz_id,
         score=attempt.score or 0,
         total_questions=total,
-        percentage=percentage,
+        percentage=pct,
         answers=result_answers,
     )
+
+
+async def _notify_completion(
+    shared: AsyncSession, user_id: int, quiz: Quiz, attempt: QuizAttempt
+) -> None:
+    """Build and dispatch the completion notification (fault-tolerant, never raises)."""
+    user = await user_repo.get_user(shared, user_id)
+    if user is None:
+        return
+
+    total = attempt.total_questions or len(quiz.questions)
+    score_percent = percentage(attempt.score or 0, total)
+
+    email = CompletionEmail(
+        user_name=user.username,
+        email=user.email or "",
+        quiz_title=quiz.title,
+        score_percent=score_percent,
+        correct_answers=attempt.score or 0,
+        total_questions=total,
+        performance_message=email_service.performance_message(score_percent),
+        completed_at=attempt.completed_at,
+    )
+    email_service.dispatch_completion_email(email)
 
 
 async def start_attempt(
@@ -80,18 +127,13 @@ async def submit_attempt(
         return None, "quiz_not_found"
 
     submitted = {a.question_id: a.selected_option_id for a in payload.answers}
-    graded: list[dict] = []
-    for q in quiz.questions:
-        sel_id = submitted.get(q.id)
-        correct = _correct_option(q)
-        is_correct = sel_id is not None and sel_id == correct.id
-        graded.append(
-            {"question_id": q.id, "selected_option_id": sel_id, "is_correct": is_correct}
-        )
+    graded = grade_answers(quiz, submitted)
 
     await attempt_repo.add_answers(user_session, attempt_id, graded)
-    score = sum(1 for g in graded if g["is_correct"])
+    score = compute_score(graded)
     attempt = await attempt_repo.complete_attempt(user_session, attempt, score)
+
+    await _notify_completion(shared, user_id, quiz, attempt)
 
     answers = await attempt_repo.list_answers(user_session, attempt_id)
     return _build_result(quiz, attempt, answers), None

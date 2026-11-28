@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     engine_cache_size: int = 128
     engine_idle_ttl_seconds: int = 300
 
+    # Mock email notification settings.
+    email_from: str = "no-reply@quizzapp.local"
+    email_max_retries: int = 3
+    email_retry_delay_seconds: float = 0.5
+
     @property
     def shared_db_url(self) -> str:
         return f"sqlite+aiosqlite:///{self.shared_db_path.as_posix()}"

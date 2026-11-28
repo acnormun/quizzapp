@@ -10,6 +10,7 @@ Run:  .venv/Scripts/python.exe scripts/smoke_test.py
 """
 
 import sys
+import time
 from pathlib import Path
 
 # Ensure the project root is importable when this script is run directly.
@@ -58,6 +59,7 @@ def main() -> None:
         print(f"[4] attempt started id={attempt_id}")
 
         # 5. Submit (pick the first option of every question)
+        outbox_before = len(client.get("/emails/outbox").json())
         answers = [
             {"question_id": q["id"], "selected_option_id": q["options"][0]["id"]}
             for q in start["quiz"]["questions"]
@@ -91,6 +93,23 @@ def main() -> None:
         perf = r.json()
         print(f"[8] performance -> weak_questions={len(perf['weak_questions'])} "
               f"trend_points={len(perf['trend'])}")
+
+        # 9. Completion email was recorded asynchronously in the mock outbox
+        deadline = time.time() + 3.0
+        outbox = []
+        while time.time() < deadline:
+            outbox = client.get("/emails/outbox").json()
+            if len(outbox) > outbox_before:
+                break
+            time.sleep(0.1)
+        assert len(outbox) > outbox_before, "completion email was not recorded"
+        email = outbox[0]
+        for field in ["user_name", "to_email", "quiz_title", "score_percent",
+                      "performance_message", "completed_at"]:
+            assert field in email, f"missing field '{field}' in email outbox"
+        assert email["score_percent"] == result["percentage"]
+        print(f"[9] email outbox OK — recorded async: '{email['quiz_title']}' "
+              f"to {email['to_email']} at {email['score_percent']}%")
 
         print("\nALL SMOKE TESTS PASSED")
 
